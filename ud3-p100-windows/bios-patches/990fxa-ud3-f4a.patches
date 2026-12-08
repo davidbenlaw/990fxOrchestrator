@@ -1,0 +1,93 @@
+# =============================================================================
+# GA-990FXA-UD3 rev 4.0, BIOS F4a : static patch set derived from
+# 990fxOrchestrator bios-patches/990fx.patches (MIT, XscannedX), commit 7d40dd7
+# =============================================================================
+#
+# Format: GUID section_type P:ORIGINAL:REPLACEMENT   (UEFIPatch)
+#
+# Checked against the image with SHA-256
+#   f647cd05979b277e2d9720e723ab3887f3269415c4644debf8f8f70471209275
+# by decompressing each module's PE32 body and counting occurrences of every
+# ORIGINAL pattern. The expected count is noted on each entry.
+#
+# STATUS: pattern matching is verified. Behaviour is NOT. Nothing in this file
+# has been flashed or booted on a UD3. The patterns were validated by their
+# author on a different board (GA-990FX-Gaming, BIOS FTP39).
+#
+# Do not flash UEFIPatch output directly on Aptio IV. See the upstream
+# docs/FLASHING.md for the MMTool workflow.
+#
+# This image is not a pristine vendor file: it carries an added NvmExpressDxE
+# module at the end of the DXE volume. That does not affect these patterns.
+
+# -----------------------------------------------------------------------------
+# A. Upstream patterns that match this image unchanged
+# -----------------------------------------------------------------------------
+
+# PciRootBridge: raise MMIO limit 16 GB -> 512 GB            (1 match, 0x9db1)
+80E66E0A-CCD1-43FA-A7B1-2D5EE0F13910 10 P:48B8FFFFFFFF030000004C3BC0:48B8FFFFFFFF7F0000004C3BC0
+
+# PciRootBridge: fix 64-bit BAR enumeration bug              (1 match, 0x8537)
+80E66E0A-CCD1-43FA-A7B1-2D5EE0F13910 10 P:4883E0F048894424700F842EFFFFFF:4883E0F04889442470909090909090
+
+# PciRootBridge: force 64-bit capability flags, all ports    (1 match, 0x2f74)
+80E66E0A-CCD1-43FA-A7B1-2D5EE0F13910 10 P:0F44C1498BCC:488BC1498BCC
+
+# PciRootBridge: force 64-bit prefetchable on root bridges   (1 match, 0x31b2)
+80E66E0A-CCD1-43FA-A7B1-2D5EE0F13910 10 P:7409480FBAAFC00000000F:818FC00000007F00070090
+
+# PciRootBridge: force 64-bit encoding, check 1              (1 match, 0x13fa)
+80E66E0A-CCD1-43FA-A7B1-2D5EE0F13910 10 P:48A96300010074054D8BCD:48A96300010090904D8BCD
+
+# PciRootBridge: force 64-bit prefetchable encoding, check 2 (1 match, 0x1426)
+80E66E0A-CCD1-43FA-A7B1-2D5EE0F13910 10 P:48A91C000600740D4D8BCD:48A91C00060090904D8BCD
+
+# PciBus: force 64-bit prefetchable allocation on bridges    (1 match, 0x7900)
+3C1DE39F-D207-408A-AACC-731CFB7F1DD7 10 P:488BB42480000000C644243804488B542438:488BB42480000000C644243806488B542438
+
+# PciBus: force PMem64 (0x6) for BAR allocation              (1 match, 0x9ed5)
+3C1DE39F-D207-408A-AACC-731CFB7F1DD7 10 P:48897020C6400804C6400908B818000000:48897020C6400806C6400908B818000000
+
+# AGESA patch 14: remove ">= 4 GB" early exit, jae -> nop nop (1 match, 0x12440)
+# HIGH RISK, 2-byte pattern. Confirmed here to be the jae that follows
+# "movabs r12, 0x100000000 ; cmp r11, r12".
+6950AFFF-6EE3-11DD-AD8B-0800200C9A66 10 P:735E:9090
+
+# AGESA patch 15: remove 16 GB MMIO limit, jne -> nop nop    (1 match, 0x124ea)
+# Confirmed here to follow "movabs rax, 0xfffffffc00000000".
+6950AFFF-6EE3-11DD-AD8B-0800200C9A66 10 P:488503752C:4885039090
+
+# AGESA patch 16/17: 4 GB constant -> 256 GB                 (3 matches, by design)
+# Sites 0x1384c, 0x13a03, 0x13add, each a "movabs rax, 0x100000000".
+# Upstream also replaces three occurrences.
+6950AFFF-6EE3-11DD-AD8B-0800200C9A66 10 P:48B80000000001000000:48B80000000040000000
+
+# -----------------------------------------------------------------------------
+# B. Upstream patterns re-derived for F4a
+# -----------------------------------------------------------------------------
+# Same instructions as upstream; only the RIP-relative displacement differs
+# (upstream C53D0000 / EA3C0000, here FD3E0000 / 223E0000). Both branches test
+# the same constant byte at RVA 0xB443, as they do upstream.
+
+# PciBus: "Force Above 4G Decoding" location 1, je -> nop nop (1 match, 0x753f)
+3C1DE39F-D207-408A-AACC-731CFB7F1DD7 10 P:803DFD3E0000007410488B8360090000:803DFD3E0000009090488B8360090000
+
+# PciBus: "Force Above 4G Decoding" location 2, je -> nop nop (1 match, 0x761a)
+3C1DE39F-D207-408A-AACC-731CFB7F1DD7 10 P:803D223E00000074484883BB6009000000:803D223E00000090904883BB6009000000
+
+# -----------------------------------------------------------------------------
+# C. Upstream patterns left out, with reasons
+# -----------------------------------------------------------------------------
+#
+# PciRootBridge "Slot 3 prefetchable window" (FE3FFFFF00000000):
+#   No match and no near match in F4a. It is board data for the upstream
+#   board's third slot. Unresolved; probably not needed for GPUs in the two
+#   x16 slots, but that is a guess.
+#
+# AmiBoardInfo (upstream 1.4, and historical 2.6 / 2.7):
+#   These edit static descriptors in the upstream board's DSDT. The F4a DSDT is
+#   built differently: _CRS fills its QWordMemory window from six variables
+#   (MABL MABH MALL MALH MAML MAMH), and PciRootBridge in this image contains
+#   those names, so the firmware reports the 64-bit window itself. Upstream
+#   2.6 does match once here (0x22b7) but it would edit the CRS2 32-bit
+#   descriptor, which is not obviously right for this DSDT. Left out on purpose.
